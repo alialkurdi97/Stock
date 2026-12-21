@@ -32,6 +32,7 @@ video{width:100%;border-radius:12px;margin-bottom:8px}
 <body>
 <h1>💊 مخزون الأدوية</h1>
 <nav id="tabs"><button data-t="h" class="on">الرئيسية</button><button data-t="s">المخزون</button><button data-t="n">إضافة</button><button data-t="x">بيع</button><button data-t="r">المبيعات</button></nav>
+<video id="cam" hidden playsinline muted></video><button id="stop" class="btn g" hidden>إيقاف الكاميرا</button>
 
 <section id="h" class="on">
 <div class="sum"><div class="big"><b id="cap">0</b><span class="m">رأس المال (مجموع الشراء)</span></div><div class="big"><b id="tod">0</b><span class="m">مبيع اليوم</span></div></div>
@@ -43,10 +44,9 @@ video{width:100%;border-radius:12px;margin-bottom:8px}
 <p class="m">البيانات محفوظة داخل هذا الموبايل فقط، فاحفظ نسخة احتياطية بشكل دوري. الاستيراد بيستبدل البيانات الحالية.</p>
 </section>
 
-<section id="s"><input id="q" placeholder="بحث: اسم / باركود / شركة / مورد" dir="auto"><div id="list"></div></section>
+<section id="s"><div class="row"><input id="q" placeholder="بحث: اسم / باركود / شركة / مورد" dir="auto"><button class="btn sm g" style="flex:0 0 auto;height:44px;margin-top:2px" data-scan="#q">📷</button></div><div id="list"></div></section>
 
 <section id="n">
-<video id="cam" hidden playsinline muted></video><button id="stop" class="btn g" hidden>إيقاف الكاميرا</button>
 <label>الباركود</label><div class="row"><input id="n_bar" inputmode="numeric" dir="ltr"><button class="btn sm g" style="flex:0 0 auto;height:44px;margin-top:2px" data-scan="#n_bar">📷</button></div>
 <div class="m" id="n_hint"></div>
 <label>الاسم</label><input id="n_name" dir="auto">
@@ -96,16 +96,21 @@ function render(){
  $('#alerts').innerHTML=near.map(b=>{const d=days(b.expiry),[s,c]=st(d);return `<div class="card ${c}"><span class="tag">${s}</span><b dir="auto">${esc(D.products[b.barcode]?.name)}</b><div class="m">دفعة ${esc(b.lot||'-')} · ينتهي ${esc(b.expiry)} (${d} يوم) · الكمية ${b.qty}</div></div>`}).join('')||'<p class="m">ما في أدوية قريبة من الانتهاء 👍</p>';
  $('#low').innerHTML=low.map(k=>`<div class="card"><b dir="auto">${esc(D.products[k].name)}</b><div class="m">${esc(k)} · المتوفر ${stats(k).qty} · الحد ${D.products[k].min}</div></div>`).join('')||'<p class="m">ما في نواقص</p>';
  const q=$('#q').value.trim().toLowerCase();
- $('#list').innerHTML=Object.keys(D.products).filter(k=>{const p=D.products[k];return stats(k).qty>0&&(!q||[k,p.name,p.company,p.supplier].join(' ').toLowerCase().includes(q))})
-  .map(k=>({k,p:D.products[k],...stats(k)})).sort((a,b)=>byExp(a.bs[0],b.bs[0])).map(({k,p,bs,qty,cost,avg})=>{
-   const d=days(bs[0].expiry),[s,c]=st(d);
-   const det=open[k]?bs.map(b=>`<div class="bt"><span>دفعة ${esc(b.lot||'-')} · ${esc(b.expiry)} (${days(b.expiry)} يوم)<br>${b.qty} × ${fmt(b.buy)}</span><button class="btn sm g" data-del="${esc(b.id)}">حذف</button></div>`).join(''):'';
-   return `<div class="card ${c}" data-open="${esc(k)}"><span class="tag">${s}</span><b dir="auto">${esc(p.name)}</b><div class="m">${esc(k)} · ${esc(p.company||'')} · الكمية ${qty}</div><div class="m">متوسط سعر القطعة علي: <b>${fmt(avg)}</b> · رأس المال بهالمنتج: ${fmt(cost)}</div>${det}</div>`}).join('')||'<p class="m">المخزون فاضي</p>';
+ const hit=Object.keys(D.products).filter(k=>{const p=D.products[k];return q?[k,p.name,p.company,p.supplier].join(' ').toLowerCase().includes(q):stats(k).qty>0}),one=q&&hit.length===1?hit[0]:null;
+ $('#list').innerHTML=hit.map(k=>({k,p:D.products[k],...stats(k)})).sort((a,b)=>(a.bs[0]?.expiry||'9999')<(b.bs[0]?.expiry||'9999')?-1:1).map(({k,p,bs,qty,cost,avg})=>{
+   const [s,c]=bs[0]?st(days(bs[0].expiry)):['نفذ',''];let det='';
+   if(open[k]||k===one){
+    const sl=D.sales.filter(x=>x.barcode===k),sold=sl.reduce((a,x)=>a+x.qty,0),rev=sl.reduce((a,x)=>a+x.qty*x.price,0);
+    det=`<div class="bt"><span>الشركة: ${esc(p.company||'-')}<br>المورد: ${esc(p.supplier||'-')}<br>حد التنبيه: ${p.min||'-'} · آخر سعر بيع: ${p.last?fmt(p.last):'-'}</span></div>`
+     +bs.map(b=>`<div class="bt"><span>دفعة ${esc(b.lot||'-')} · ${esc(b.expiry)} (${days(b.expiry)} يوم)<br>${b.qty} × ${fmt(b.buy)}</span><button class="btn sm g" data-del="${esc(b.id)}">حذف</button></div>`).join('')
+     +`<div class="bt"><span>المبيع الكلي: ${sold} قطعة بمجموع ${fmt(rev)}</span></div>`
+     +sl.slice(-5).reverse().map(x=>`<div class="bt"><span>${esc(x.d)} ${esc(x.t)} · ${x.qty} × ${fmt(x.price)}</span><b>${fmt(x.qty*x.price)}</b></div>`).join('')}
+   return `<div class="card ${c}" data-open="${esc(k)}"><span class="tag">${s}</span><b dir="auto">${esc(p.name)}</b><div class="m">${esc(k)} · ${esc(p.company||'')} · الكمية ${qty}</div><div class="m">متوسط سعر القطعة علي: <b>${fmt(avg)}</b> · رأس المال بهالمنتج: ${fmt(cost)}</div>${det}</div>`}).join('')||'<p class="m">'+(q?'ما لقيت شي':'المخزون فاضي')+'</p>';
  const g={};D.sales.forEach(s=>(g[s.d]=g[s.d]||[]).push(s));
  $('#days').innerHTML=Object.keys(g).sort().reverse().map(d=>{const L=g[d],tot=L.reduce((a,s)=>a+s.qty*s.price,0);
   return `<div class="card" data-day="${d}"><b>${d}</b> <span class="tag">${fmt(tot)}</span><div class="m">${L.length} عملية بيع</div>${openDay[d]?L.slice().reverse().map(s=>`<div class="bt"><span dir="auto">${esc(s.t)} · ${esc(s.name)}<br>${s.qty} × ${fmt(s.price)}</span><b>${fmt(s.qty*s.price)}</b></div>`).join(''):''}</div>`}).join('')||'<p class="m">ما في مبيعات بعد</p>';
 }
-$('#q').oninput=render;
+$('#q').oninput=render;$('#q').onchange=render;
 $('#list').onclick=e=>{const del=e.target.closest('[data-del]');
  if(del){const id=del.dataset.del;if(del.dataset.sure!==id){del.dataset.sure=id;del.textContent='تأكيد؟';return}
   D.batches=D.batches.filter(b=>b.id!==id);save();render();return}
@@ -146,13 +151,23 @@ $('#imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;
 let scanTg=null;
 function loadZX(){return window.ZXing?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
 function setCode(c){$(scanTg).value=c;$(scanTg).dispatchEvent(new Event('change'));toast('الباركود: '+c)}
+function zxReader(){const h=new Map();h.set(ZXing.DecodeHintType.TRY_HARDER,true);const r=new ZXing.MultiFormatReader();r.setHints(h);return r}
 document.addEventListener('click',async e=>{const tg=e.target.dataset.scan;if(!tg)return;scanTg=tg;
- if('BarcodeDetector' in window&&navigator.mediaDevices?.getUserMedia){
-  try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}),v=$('#cam'),stop=$('#stop');let go=true;
+ if(navigator.mediaDevices?.getUserMedia){
+  try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}),v=$('#cam'),stop=$('#stop');let go=true,bd=null,zx=null;
    v.srcObject=s;v.hidden=false;stop.hidden=false;await v.play();
    stop.onclick=()=>{go=false;s.getTracks().forEach(t=>t.stop());v.hidden=true;stop.hidden=true};
-   const d=new BarcodeDetector();
-   while(go){const r=await d.detect(v).catch(()=>[]);if(r.length){stop.click();setCode(r[0].rawValue);break}await new Promise(r=>setTimeout(r,300))}
+   if('BarcodeDetector' in window){try{bd=new BarcodeDetector()}catch(_){}}
+   loadZX().then(()=>{zx=zxReader()}).catch(()=>{});
+   const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true}),t0=Date.now();let hinted=false;
+   toast('عم يدوّر على الباركود… ثبّت الكاميرا');
+   while(go){let code=null;
+    if(bd){try{const r=await bd.detect(v);if(r.length)code=r[0].rawValue}catch(_){bd=null}}
+    if(!code&&zx&&v.videoWidth){const w=Math.min(900,v.videoWidth);cv.width=w;cv.height=Math.round(v.videoHeight*w/v.videoWidth);cx.drawImage(v,0,0,cv.width,cv.height);
+     try{code=zx.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv)))).getText()}catch(_){}}
+    if(code){stop.click();setCode(code);break}
+    if(!hinted&&Date.now()-t0>8000){hinted=true;toast('ما قرأه بعد. قرّب أو بعّد شوي، وخلي الإضاءة منيحة والباركود مستقيم')}
+    await new Promise(r=>setTimeout(r,300))}
    return}catch(err){}}
  $('#pic').value='';$('#pic').click()});
 $('#pic').onchange=async e=>{const f=e.target.files[0];if(!f)return;toast('عم يقرأ الباركود…');
