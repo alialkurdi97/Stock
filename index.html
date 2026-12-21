@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>مخزون الأدوية</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--mut:#6b7280;--card:#f3f4f6;--line:#e5e7eb;--acc:#0f766e;--red:#fecaca;--ora:#fed7aa;--yel:#fef08a}
+@media(prefers-color-scheme:dark){:root{--bg:#111827;--fg:#f3f4f6;--mut:#9ca3af;--card:#1f2937;--line:#374151;--acc:#2dd4bf;--red:#7f1d1d;--ora:#7c2d12;--yel:#713f12}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;max-width:720px;margin-inline:auto;padding:calc(12px + env(safe-area-inset-top,0px)) 12px calc(12px + env(safe-area-inset-bottom,0px))}
+h1{font-size:20px;margin:4px 0 10px}h3{margin:14px 0 6px}
+nav{display:flex;gap:5px;margin-bottom:12px}
+nav button{flex:1;padding:10px 2px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:10px;font:inherit;font-size:13px}
+nav button.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+section{display:none}section.on{display:block}
+input{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);font:inherit;margin:2px 0 8px}
+label{font-size:13px;color:var(--mut)}.row{display:flex;gap:8px}.row>*{flex:1}
+.btn{padding:12px;border:0;border-radius:10px;background:var(--acc);color:var(--bg);font:inherit;font-weight:600;width:100%}
+.btn.sm{width:auto;padding:6px 12px;font-size:13px}.btn.g{background:var(--card);color:var(--fg);border:1px solid var(--line)}
+.card{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;background:var(--card)}
+.card.red{background:var(--red)}.card.ora{background:var(--ora)}.card.yel{background:var(--yel)}
+.m{color:var(--mut);font-size:13px}.card.red .m,.card.ora .m,.card.yel .m{color:inherit;opacity:.85}
+.sum{display:flex;gap:8px;margin-bottom:8px}.sum div{flex:1;text-align:center;border-radius:10px;padding:8px;background:var(--card)}.sum b{font-size:21px;display:block}.sum .big b{font-size:26px;color:var(--acc)}
+.tag{float:left;font-size:12px;font-weight:700}
+.bt{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);margin-top:8px;padding-top:8px;font-size:13px}
+#toast{position:fixed;inset-inline:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:12px;border-radius:10px;display:none;z-index:9}
+video{width:100%;border-radius:12px;margin-bottom:8px}
+</style>
+</head>
+<body>
+<h1>💊 مخزون الأدوية</h1>
+<nav id="tabs"><button data-t="h" class="on">الرئيسية</button><button data-t="s">المخزون</button><button data-t="n">إضافة</button><button data-t="x">بيع</button><button data-t="r">المبيعات</button></nav>
+
+<section id="h" class="on">
+<div class="sum"><div class="big"><b id="cap">0</b><span class="m">رأس المال (مجموع الشراء)</span></div><div class="big"><b id="tod">0</b><span class="m">مبيع اليوم</span></div></div>
+<div class="sum" id="sum"></div>
+<h3>تنبيهات الانتهاء</h3><div id="alerts"></div>
+<h3>نواقص</h3><div id="low"></div>
+<h3>نسخة احتياطية</h3>
+<div class="row"><button class="btn g" id="exp">حفظ نسخة احتياطية</button><label class="btn g" style="text-align:center">استيراد نسخة<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
+<p class="m">البيانات محفوظة داخل هذا الموبايل فقط، فاحفظ نسخة احتياطية بشكل دوري. الاستيراد بيستبدل البيانات الحالية.</p>
+</section>
+
+<section id="s"><input id="q" placeholder="بحث: اسم / باركود / شركة / مورد" dir="auto"><div id="list"></div></section>
+
+<section id="n">
+<video id="cam" hidden playsinline muted></video><button id="stop" class="btn g" hidden>إيقاف الكاميرا</button>
+<label>الباركود</label><div class="row"><input id="n_bar" inputmode="numeric" dir="ltr"><button class="btn sm g" style="flex:0 0 auto;height:44px;margin-top:2px" data-scan="#n_bar">📷</button></div>
+<div class="m" id="n_hint"></div>
+<label>الاسم</label><input id="n_name" dir="auto">
+<div class="row"><div><label>الشركة</label><input id="n_co" dir="auto"></div><div><label>المورد</label><input id="n_sup" dir="auto"></div></div>
+<div class="row"><div><label>سعر شراء القطعة</label><input id="n_buy" inputmode="decimal" dir="ltr"></div><div><label>الكمية</label><input id="n_qty" inputmode="numeric" dir="ltr"></div></div>
+<div class="row"><div><label>تاريخ الانتهاء</label><input id="n_exp" type="date"></div><div><label>رقم الدفعة (اختياري)</label><input id="n_lot" dir="ltr"></div></div>
+<label>حد التنبيه للنواقص (اختياري)</label><input id="n_min" inputmode="numeric" dir="ltr">
+<button class="btn" id="n_save">حفظ</button>
+</section>
+
+<section id="x">
+<label>الباركود</label><div class="row"><input id="x_bar" inputmode="numeric" dir="ltr"><button class="btn sm g" style="flex:0 0 auto;height:44px;margin-top:2px" data-scan="#x_bar">📷</button></div>
+<div class="m" id="x_hint"></div>
+<div class="row"><div><label>الكمية</label><input id="x_qty" value="1" inputmode="numeric" dir="ltr"></div><div><label>سعر بيع القطعة</label><input id="x_price" inputmode="decimal" dir="ltr"></div></div>
+<button class="btn" id="x_go">بيع (الأقرب انتهاءً أولاً)</button>
+</section>
+
+<section id="r"><div id="days"></div></section>
+
+<input id="pic" type="file" accept="image/*" capture="environment" hidden>
+<div id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>parseFloat(String(v).replace(',','.'))||0,fmt=n=>Number(num(n).toFixed(2)).toLocaleString('en');
+const p2=n=>String(n).padStart(2,'0'),today=()=>{const d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
+const days=e=>Math.round((new Date(e+'T00:00:00')-new Date(today()+'T00:00:00'))/864e5);
+const st=d=>d<0?['منتهي','red']:d<=30?['أقل من شهر','ora']:d<=60?['أقل من شهرين','yel']:['سليم',''];
+const byExp=(a,b)=>a.expiry<b.expiry?-1:a.expiry>b.expiry?1:0;
+const K='stock_v1';let D=null,tt,open={},openDay={};
+try{D=JSON.parse(localStorage.getItem(K))}catch(e){}
+if(!D||!D.batches)D={products:{},batches:[],sales:[]};
+function save(){try{localStorage.setItem(K,JSON.stringify(D))}catch(e){toast('تعذّر الحفظ على الجهاز')}}
+function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',4500)}
+const stats=bar=>{const bs=D.batches.filter(b=>b.barcode===bar&&b.qty>0).sort(byExp),qty=bs.reduce((s,b)=>s+b.qty,0),cost=bs.reduce((s,b)=>s+b.qty*b.buy,0);return{bs,qty,cost,avg:qty?cost/qty:0}};
+
+$('#tabs').onclick=e=>{const t=e.target.dataset.t;if(!t)return;$$('nav button').forEach(b=>b.classList.toggle('on',b===e.target));$$('section').forEach(s=>s.classList.toggle('on',s.id===t));render()};
+
+function render(){
+ const live=D.batches.filter(b=>b.qty>0);
+ $('#cap').textContent=fmt(live.reduce((s,b)=>s+b.qty*b.buy,0));
+ $('#tod').textContent=fmt(D.sales.filter(s=>s.d===today()).reduce((a,s)=>a+s.qty*s.price,0));
+ const near=live.filter(b=>days(b.expiry)<=60).sort(byExp),ex=near.filter(b=>days(b.expiry)<0).length;
+ const low=Object.keys(D.products).filter(k=>D.products[k].min>0&&stats(k).qty<=D.products[k].min);
+ $('#sum').innerHTML=`<div><b>${ex}</b><span class="m">منتهي</span></div><div><b>${near.length-ex}</b><span class="m">قريب الانتهاء</span></div><div><b>${low.length}</b><span class="m">نواقص</span></div>`;
+ $('#alerts').innerHTML=near.map(b=>{const d=days(b.expiry),[s,c]=st(d);return `<div class="card ${c}"><span class="tag">${s}</span><b dir="auto">${esc(D.products[b.barcode]?.name)}</b><div class="m">دفعة ${esc(b.lot||'-')} · ينتهي ${esc(b.expiry)} (${d} يوم) · الكمية ${b.qty}</div></div>`}).join('')||'<p class="m">ما في أدوية قريبة من الانتهاء 👍</p>';
+ $('#low').innerHTML=low.map(k=>`<div class="card"><b dir="auto">${esc(D.products[k].name)}</b><div class="m">${esc(k)} · المتوفر ${stats(k).qty} · الحد ${D.products[k].min}</div></div>`).join('')||'<p class="m">ما في نواقص</p>';
+ const q=$('#q').value.trim().toLowerCase();
+ $('#list').innerHTML=Object.keys(D.products).filter(k=>{const p=D.products[k];return stats(k).qty>0&&(!q||[k,p.name,p.company,p.supplier].join(' ').toLowerCase().includes(q))})
+  .map(k=>({k,p:D.products[k],...stats(k)})).sort((a,b)=>byExp(a.bs[0],b.bs[0])).map(({k,p,bs,qty,cost,avg})=>{
+   const d=days(bs[0].expiry),[s,c]=st(d);
+   const det=open[k]?bs.map(b=>`<div class="bt"><span>دفعة ${esc(b.lot||'-')} · ${esc(b.expiry)} (${days(b.expiry)} يوم)<br>${b.qty} × ${fmt(b.buy)}</span><button class="btn sm g" data-del="${esc(b.id)}">حذف</button></div>`).join(''):'';
+   return `<div class="card ${c}" data-open="${esc(k)}"><span class="tag">${s}</span><b dir="auto">${esc(p.name)}</b><div class="m">${esc(k)} · ${esc(p.company||'')} · الكمية ${qty}</div><div class="m">متوسط سعر القطعة علي: <b>${fmt(avg)}</b> · رأس المال بهالمنتج: ${fmt(cost)}</div>${det}</div>`}).join('')||'<p class="m">المخزون فاضي</p>';
+ const g={};D.sales.forEach(s=>(g[s.d]=g[s.d]||[]).push(s));
+ $('#days').innerHTML=Object.keys(g).sort().reverse().map(d=>{const L=g[d],tot=L.reduce((a,s)=>a+s.qty*s.price,0);
+  return `<div class="card" data-day="${d}"><b>${d}</b> <span class="tag">${fmt(tot)}</span><div class="m">${L.length} عملية بيع</div>${openDay[d]?L.slice().reverse().map(s=>`<div class="bt"><span dir="auto">${esc(s.t)} · ${esc(s.name)}<br>${s.qty} × ${fmt(s.price)}</span><b>${fmt(s.qty*s.price)}</b></div>`).join(''):''}</div>`}).join('')||'<p class="m">ما في مبيعات بعد</p>';
+}
+$('#q').oninput=render;
+$('#list').onclick=e=>{const del=e.target.closest('[data-del]');
+ if(del){const id=del.dataset.del;if(del.dataset.sure!==id){del.dataset.sure=id;del.textContent='تأكيد؟';return}
+  D.batches=D.batches.filter(b=>b.id!==id);save();render();return}
+ const o=e.target.closest('[data-open]');if(o){open[o.dataset.open]=!open[o.dataset.open];render()}};
+$('#days').onclick=e=>{const o=e.target.closest('[data-day]');if(o){openDay[o.dataset.day]=!openDay[o.dataset.day];render()}};
+
+function fill(){const bar=$('#n_bar').value.trim(),p=D.products[bar];if(!p){$('#n_hint').textContent='';return}
+ $('#n_name').value=p.name;$('#n_co').value=p.company||'';$('#n_sup').value=p.supplier||'';$('#n_min').value=p.min||'';
+ const s=stats(bar);$('#n_hint').textContent=`عندك منو ${s.qty} · متوسط سعر القطعة الحالي ${fmt(s.avg)}`}
+$('#n_bar').onchange=fill;$('#n_bar').onkeydown=e=>{if(e.key==='Enter'){fill();$('#n_name').focus()}};
+$('#n_save').onclick=()=>{
+ const v=k=>$('#n_'+k).value.trim(),bar=v('bar'),name=v('name'),qty=Math.round(num(v('qty'))),buy=num(v('buy')),exp=v('exp'),lot=v('lot');
+ if(!bar||!name||qty<=0||buy<=0||!exp)return toast('الباركود والاسم وسعر الشراء والكمية وتاريخ الانتهاء مطلوبة');
+ const b=D.batches.find(b=>b.barcode===bar&&b.lot===lot&&b.expiry===exp&&b.buy===buy);
+ if(b)b.qty+=qty;else D.batches.push({id:Date.now()+Math.random().toString(36).slice(2,6),barcode:bar,lot,expiry:exp,buy,qty});
+ D.products[bar]={...(D.products[bar]||{}),name,company:v('co'),supplier:v('sup'),min:Math.round(num(v('min')))};
+ save();const s=stats(bar);toast(`انحفظ. صار عندك ${s.qty} · متوسط سعر القطعة الآن ${fmt(s.avg)}`);
+ ['bar','name','co','sup','buy','qty','exp','lot','min'].forEach(k=>$('#n_'+k).value='');$('#n_hint').textContent='';render()};
+
+function xinfo(){const bar=$('#x_bar').value.trim(),p=D.products[bar];if(!p){$('#x_hint').textContent=bar?'باركود غير موجود':'';return}
+ const s=stats(bar);$('#x_hint').textContent=`${p.name} · المتوفر ${s.qty}`;if(p.last&&!$('#x_price').value)$('#x_price').value=p.last}
+$('#x_bar').onchange=xinfo;
+function sell(){
+ const bar=$('#x_bar').value.trim(),qty=Math.round(num($('#x_qty').value)),price=num($('#x_price').value),p=D.products[bar];
+ if(!p)return toast('باركود غير موجود');const s=stats(bar);
+ if(qty<=0||qty>s.qty)return toast('المتوفر '+s.qty+' فقط');if(price<=0)return toast('اكتب سعر البيع');
+ let left=qty;for(const b of s.bs){const t=Math.min(left,b.qty);b.qty-=t;left-=t;if(!left)break}
+ D.batches=D.batches.filter(b=>b.qty>0);p.last=price;
+ const n=new Date();D.sales.push({d:today(),t:p2(n.getHours())+':'+p2(n.getMinutes()),barcode:bar,name:p.name,qty,price});
+ save();toast(`تم بيع ${qty} × ${fmt(price)} = ${fmt(qty*price)}`);
+ ['bar','price'].forEach(k=>$('#x_'+k).value='');$('#x_qty').value='1';$('#x_hint').textContent='';$('#x_bar').focus();render()}
+$('#x_go').onclick=sell;
+
+$('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D)],{type:'application/json'}));a.download='stock-backup-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();toast('تم إنشاء ملف النسخة الاحتياطية')};
+$('#imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+ try{const x=JSON.parse(await f.text());if(!x.batches||!x.products||!x.sales)throw 0;D=x;save();render();toast('تم الاستيراد')}catch(err){toast('الملف غير صالح')}e.target.value=''};
+
+let scanTg=null;
+function loadZX(){return window.ZXing?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+function setCode(c){$(scanTg).value=c;$(scanTg).dispatchEvent(new Event('change'));toast('الباركود: '+c)}
+document.addEventListener('click',async e=>{const tg=e.target.dataset.scan;if(!tg)return;scanTg=tg;
+ if('BarcodeDetector' in window&&navigator.mediaDevices?.getUserMedia){
+  try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}),v=$('#cam'),stop=$('#stop');let go=true;
+   v.srcObject=s;v.hidden=false;stop.hidden=false;await v.play();
+   stop.onclick=()=>{go=false;s.getTracks().forEach(t=>t.stop());v.hidden=true;stop.hidden=true};
+   const d=new BarcodeDetector();
+   while(go){const r=await d.detect(v).catch(()=>[]);if(r.length){stop.click();setCode(r[0].rawValue);break}await new Promise(r=>setTimeout(r,300))}
+   return}catch(err){}}
+ $('#pic').value='';$('#pic').click()});
+$('#pic').onchange=async e=>{const f=e.target.files[0];if(!f)return;toast('عم يقرأ الباركود…');
+ try{let code=null;
+  if('BarcodeDetector' in window){try{const r=await new BarcodeDetector().detect(await createImageBitmap(f));if(r.length)code=r[0].rawValue}catch(_){}}
+  if(!code){await loadZX();const url=URL.createObjectURL(f),img=new Image();img.src=url;await img.decode();
+   code=(await new ZXing.BrowserMultiFormatReader().decodeFromImageElement(img)).getText();URL.revokeObjectURL(url)}
+  setCode(code)}catch(err){toast('ما قدرت أقرأ الباركود، صوّره أقرب وأوضح أو اكتب الرقم')}};
+
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+render();
+</script>
+</body>
+</html>
